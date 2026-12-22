@@ -1,0 +1,34 @@
+# Local build, decoded textures, working frames and release evidence
+/build/
+/out/
+/data/
+*.nv12
+*.rgb
+*.yuv
+*.s16
+*.pcm
+*.wav
+*.pam
+*.m4a
+*.mp4
+*.mov
+*.log
+*.dSYM/
+*.o
+*.a
+*.dylib
+*.metalair
+*.metallib
+*.tmp
+.DS_Store
+._*
+.env
+.env.*
+*.pem
+*.key
+# Unprocessed images stay outside the project.
+*.jpg
+*.jpeg
+*.heic
+*.png
+!assets/portrait.png

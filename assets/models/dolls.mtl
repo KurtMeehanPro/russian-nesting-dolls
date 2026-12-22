@@ -1,0 +1,27 @@
+# Material IDs for the OBJ meshes. The shaders supply all surface colors.
+newmtl portrait
+Kd 1 1 1
+Ks 0.04 0.04 0.04
+Ni 1.50
+illum 2
+Ns 100
+Pr 0.37
+Pm 0
+
+newmtl wood
+Kd 1 1 1
+Ks 0.04 0.04 0.04
+Ni 1.50
+illum 2
+Ns 53
+Pr 0.44
+Pm 0
+
+newmtl endgrain
+Kd 1 1 1
+Ks 0.04 0.04 0.04
+Ni 1.50
+illum 2
+Ns 26
+Pr 0.52
+Pm 0
