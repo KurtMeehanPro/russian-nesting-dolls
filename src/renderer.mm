@@ -1,10 +1,10 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #include "inputs.hpp"
+#include "run-path.hpp"
 #include <chrono>
 #include <cstdio>
 #include <memory>
-#include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -35,6 +35,16 @@ static id<MTLComputeCommandEncoder> checkedCompute(id<MTLComputeCommandEncoder> 
 static id<MTLBlitCommandEncoder> checkedBlit(id<MTLBlitCommandEncoder> value){
     require(value!=nil,"Metal blit encoder creation failed");
     return value;
+}
+// Reject collisions before device discovery. LocalOutput still opens exclusively.
+static RunDirectory::File prepareRun(const RunDirectory& dir,const std::string& mode){
+    if(mode=="repeat")return dir.input("frames.rgb",3*rawBytes);
+    if(mode=="cold")dir.requireVacant("frames.rgb");
+    else if(mode=="film"){
+        dir.requireVacant("film.nv12");
+        dir.requireVacant("film.rgb");
+    }else throw std::runtime_error("Unknown mode");
+    return {nullptr,&std::fclose};
 }
 #ifdef SCENE_TEST
 #include "host-tests.hpp"
@@ -194,14 +204,9 @@ static void renderCold(Engine& engine,const Timeline& poses,int dir){
     }
     rgb.finish(3*rawBytes);
 }
-static void repeats(Engine& engine,const Timeline& poses,int dir){
-    int fd=openat(dir,"frames.rgb",O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
-    struct stat st{};
-    require(fd>=0 && !fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size==off_t(3*rawBytes),
-            "Missing cold GPU triplet");
+static void repeats(Engine& engine,const Timeline& poses,RunDirectory::File& file){
     std::vector<uint8_t> cold(3*rawBytes);
-    FILE* file=fdopen(fd,"rb");
-    require(file && fread(cold.data(),1,cold.size(),file)==cold.size() && !fclose(file),"Cold read failed");
+    require(fread(cold.data(),1,cold.size(),file.get())==cold.size() && !fclose(file.release()),"Cold read failed");
     // New process, explicit untimed-for-summary warm-up. Test all 18 outputs
     // against the separate cold render before reporting a successful repeat.
     for(int trial=0;trial<=5;++trial){
@@ -232,18 +237,11 @@ static void renderFilm(Engine& engine,const Timeline& poses,int dir) {
 int main(int argc,char** argv) try { @autoreleasepool {
     setbuf(stdout,nullptr);
     const auto all=Clock::now();
-    require(argc==3,"Expected cold|repeat|film out/NN");
-    const std::string mode=argv[1], path=argv[2];
+    require(argc==3,"Expected cold|repeat|film data/out/NN");
+    const std::string mode=argv[1];
     const bool filmMode=mode=="film";
-    require(filmMode || mode=="cold" || mode=="repeat","Unknown mode");
-    const std::string stem="out/";
-    require(path.size()==stem.size()+2 && path.rfind(stem,0)==0 &&
-            path!="out/00" && path.find_first_not_of("0123456789",stem.size())==path.npos,"Wrong output directory");
-    int root=open("out",O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
-    require(root>=0,"Missing output root");
-    int dir=openat(root,path.c_str()+stem.size(),O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
-    close(root);
-    require(dir>=0,"Missing local output directory");
+    RunDirectory dir(argv[2]);
+    auto cold=prepareRun(dir,mode);
     auto data=std::make_unique<Inputs>(filmMode);
     printf("input_prepare_ms=%.6f input_hashes=7 poses=%zu\n",ms(all),data->uniforms.size());
     auto t=Clock::now();
@@ -256,10 +254,10 @@ int main(int argc,char** argv) try { @autoreleasepool {
     engine.resident(*data,filmMode);
     const Timeline poses=std::move(data->uniforms);
     data.reset();
-    if(mode=="cold")renderCold(engine,poses,dir);
-    else if(mode=="repeat")repeats(engine,poses,dir);
-    else renderFilm(engine,poses,dir);
-    require(close(dir)==0,"Output directory close failed");
+    if(mode=="cold")renderCold(engine,poses,dir.fd());
+    else if(mode=="repeat")repeats(engine,poses,cold);
+    else renderFilm(engine,poses,dir.fd());
+    dir.finish();
     printf("PASS mode=%s commands=%d main_to_close_ms=%.6f\n",
            mode.c_str(),filmMode?frameCount:(mode=="cold"?3:18),ms(all));
     return 0;

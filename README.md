@@ -19,6 +19,8 @@ The scene and raw frame checks require exact hashes. Different drivers, math lib
 
 ## Build and test on the host
 
+If you have earlier runs, [verify the migration](#moving-earlier-runs) before rebuilding. To skip soundtrack creation during host tests, use `/bin/bash tests/host.sh --no-media`.
+
 From the repository root, set `LLVM_BIN` to the existing LLVM bundle's `bin` directory. Replace the example path with its location. Set `SDKROOT` if the Command Line Tools SDK is elsewhere. The host tests validate the scene, animation, audio and verification logic. Preflight checks the required tools, input files and available disk space.
 
 ```sh
@@ -30,23 +32,46 @@ export LLVM_BIN="$HOME/opt/LLVM-23.1.4-macOS-ARM64/bin"
 
 ## Render and export
 
-Use a fresh two-digit run ID from `01` to `99` and run the commands in order.
+Use an unused two-digit run ID from `01` to `99`. All generated run files go under `data/out/NN/`. Git ignores `data/`. Build products remain in `build/` and scene inputs remain in `assets/`.
 
 ```sh
 /bin/bash scripts/film.sh render 01
 /bin/bash scripts/film.sh export 01
 ```
 
-1. **Render:** Metal validates three stills and renders 240 frames to `out/01/film.nv12`, with the accompanying audio.
-2. **Export:** Assembles the forward and reverse frames into a 480-frame sequence and encodes it with VideoToolbox (H.264, quality 90) and lossless ALAC audio.
+1. Metal validates three stills and renders 240 frames to `data/out/01/film.nv12`. The same directory holds the soundtrack and `render.sha256`.
+2. Export verifies the render receipt, assembles a 480-frame forward and reverse sequence and encodes it with VideoToolbox (H.264, quality 90) and lossless ALAC audio.
 
-The finished film is **`out/01/nesting-dolls.mp4`**. A passing run creates `out/01/checks/accepted.sha256`; diagnostics are in the run directory.
+The finished film is **`data/out/01/nesting-dolls.mp4`**. A passing run creates `data/out/01/checks/accepted.sha256`. Diagnostics stay in the run directory. Recheck a current run from the repository root with these commands.
 
 ```sh
-(cd out/01 && shasum -a 256 -c checks/accepted.sha256)
+/usr/bin/perl scripts/receipt.pl render 01
+/usr/bin/perl scripts/receipt.pl accepted 01
 ```
 
-Verification checks frame timing, full decoding, audio length and image fidelity. Minimum mean/frame SSIM: 0.995/0.985; aggregate/frame PSNR: 40/37 dB; turnaround SSIM: 0.990.
+Verification checks frame timing, full decoding, audio length and image fidelity. The mean and minimum SSIM thresholds are 0.995 and 0.985. Aggregate and minimum PSNR must reach 40 and 37 dB. Turnaround SSIM must reach 0.990.
+
+## Moving earlier runs
+
+Stop all writers first. **Before rebuilding**, check the selected IDs from the repository root. The example moves one run. To check a batch for collisions before moving any run, list all selected IDs on each command. Run `move` only after `check` succeeds.
+
+```sh
+/bin/bash scripts/migrate.sh check 01
+/bin/bash scripts/migrate.sh move 01
+```
+
+This is the only operation that moves an old `out/NN/` directory to `data/out/NN/`. The original root remains ignored as a safeguard. The helper refuses links, occupied destinations and cross-volume moves. It verifies the directory identity after each rename and leaves unrelated files alone. Each rename is separate. If interrupted, check both locations and continue with only the remaining IDs.
+
+Verify each moved run without changing its original receipts. Run the two checks independently.
+
+```sh
+/usr/bin/perl scripts/receipt.pl legacy-render 01
+/usr/bin/perl scripts/receipt.pl accepted 01
+```
+
+- `legacy-render` maps only the seven recorded `out/01/` file paths for that ID to `data/out/01/` in memory. The repository-relative `inputs.sha256` and `build/products.sha256` entries keep their original meanings. A rebuild can change the latter. Older receipts cannot authorize a new export.
+- `accepted` checks the final deliverable and evidence relative to the run. The original command `(cd data/out/01 && shasum -a 256 -c checks/accepted.sha256)` still works for a trusted receipt.
+- Deleted raw files produce `MISSING` and a nonzero render check. Changed bytes produce `MISMATCH`. Report those results separately from the final deliverable check. Keep the original receipts and leave deleted intermediates absent.
 
 ## Performance Timings
 

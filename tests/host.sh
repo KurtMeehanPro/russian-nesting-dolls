@@ -4,10 +4,15 @@ set -euo pipefail
 unset CDPATH
 export LC_ALL=C
 cd -P "$(dirname "$0")/.."
+if [[ $# != 0 && ( $# != 1 || $1 != --no-media ) ]]; then
+    echo 'Usage: bash tests/host.sh [--no-media]' >&2
+    exit 2
+fi
 for f in scripts/*.sh tests/*.sh; do /bin/bash -n "$f"; done
 for f in scripts/*.pl; do /usr/bin/perl -c "$f"; done
-shasum -a 256 -c --quiet inputs.sha256
-shasum -a 256 -c --quiet build/products.sha256
+source scripts/run-paths.sh
+verify_manifest inputs.sha256
+verify_manifest build/products.sha256
 build/host-test
 build/sequence self-test
 /bin/bash tests/proof.sh
@@ -22,14 +27,11 @@ for id in 00 1 100 ../01 01/ 1a '-1' '02 extra'; do
 done
 bad_args scripts/film.sh preflight 01 extra
 bad_args scripts/film.sh unsupported 01
-bad_args scripts/export.sh out/00
-bad_args scripts/verify.sh out/00
+bad_args scripts/export.sh data/out/00
+bad_args scripts/verify.sh data/out/00
 echo 'PASS 12 invalid commands rejected'
-tmp=$(mktemp -d build/audio-test.XXXXXXXX)
-trap 'rm -f "$tmp/audio.m4a"; rmdir "$tmp"' EXIT
-/bin/bash scripts/audio.sh "$tmp"
-bad_args scripts/audio.sh "$tmp"
+/bin/bash tests/paths.sh "$@"
 if /usr/bin/perl scripts/contacts.pl </dev/null >/dev/null 2>&1; then
     echo 'Empty audio accepted.' >&2; exit 1
 fi
-echo 'PASS audio collision and empty input rejected. Host suite complete.'
+echo 'PASS empty audio input rejected. Host suite complete.'

@@ -4,16 +4,18 @@ set -euo pipefail -C
 unset CDPATH
 export LC_ALL=C
 cd -P "$(dirname "$0")/.."
-[[ $# == 1 && $1 =~ ^out/[0-9][0-9]$ && $1 != out/00 &&
-   -d $1 && ! -L out && ! -L $1 && -x build/sequence ]] ||
-    { echo 'Expected a prepared out/NN directory (01 through 99) and build/sequence.' >&2; exit 2; }
+source scripts/run-paths.sh
+[[ $# == 1 ]] || stop 'Expected data/out/NN.'
+check_run "$1" existing
+[[ ! -L build && ! -L build/sequence && -x build/sequence ]] || stop 'Missing or linked build/sequence.'
+require_free "$1/checks"
 root=$PWD
 cd -P "$1"
 movie=nesting-dolls.mp4
 pcm=a0edc1e8c1927dc4adede2475d6ff1edf3a910ad20e2162fea840b106eea957c
 
 for input in "$movie" sequence.nv12 sequence.csv encode.log encode.time encode.exit; do
-    [[ -f $input && ! -L $input && -s $input ]] || { echo "Invalid $input" >&2; exit 2; }
+    [[ ! -L $input && -f $input && -s $input ]] || { echo "Invalid $input" >&2; exit 2; }
 done
 grep -qx 'encode exit 0' encode.exit
 grep -Fq '(h264_videotoolbox)' encode.log
