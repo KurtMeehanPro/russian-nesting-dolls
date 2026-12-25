@@ -36,7 +36,14 @@ template<class F> void mustThrow(F f,const char* expected){
     throw std::runtime_error(std::string("Expected rejection: ")+expected);
 }
 
-int main() try { @autoreleasepool {
+int main(int argc,char** argv) try { @autoreleasepool {
+    if(argc==4 && std::string(argv[1])=="--run-path"){
+        RunDirectory dir(argv[3]);
+        prepareRun(dir,argv[2]);
+        puts("PASS host run path");
+        return 0;
+    }
+    require(argc==1,"Expected no arguments or --run-path cold|repeat|film data/out/NN");
     mustThrow([]{checkedCompute(nil);},"compute encoder creation failed");
     mustThrow([]{checkedBlit(nil);},"blit encoder creation failed");
     mustThrow([]{checkAsset(Asset{assets[0].path,"wrong"});},"SHA-256 mismatch");

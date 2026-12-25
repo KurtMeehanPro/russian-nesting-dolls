@@ -5,7 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
-#include <fstream>
+#include "run-path.hpp"
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -13,13 +13,8 @@
 namespace {
 constexpr int width=3840,height=2160,pixels=width*height,frameBytes=pixels*3/2;
 using Bytes=std::vector<unsigned char>;
-std::ifstream input(std::string path,std::streamoff size){
-    std::ifstream file(path,std::ios::binary|std::ios::ate);
-    if(!file || file.tellg()!=size)throw std::runtime_error("Invalid length "+path);
-    file.seekg(0);return file;
-}
-void readFrame(std::ifstream& in,Bytes& data){
-    if(!in.read(reinterpret_cast<char*>(data.data()),data.size()))
+void readFrame(FILE* in,Bytes& data){
+    if(fread(data.data(),1,data.size(),in)!=data.size())
         throw std::runtime_error("Frame read failed");
 }
 void test(const Bytes& rgb,const Bytes& yuv,int frame){
@@ -52,16 +47,14 @@ void test(const Bytes& rgb,const Bytes& yuv,int frame){
 }
 }
 int main(int argc,char** argv)try{
-    if(argc!=2)throw std::runtime_error("Expected out/NN");
-    std::string dir=argv[1];
-    if(dir.size()!=6 || dir.rfind("out/",0)!=0 || dir.find_first_not_of("0123456789",4)!=dir.npos)
-        throw std::runtime_error("Invalid directory");
-    auto rgb=input(dir+"/film.rgb",pixels*9);
-    auto video=input(dir+"/film.nv12",std::streamoff(frameBytes)*240);
+    if(argc!=2)throw std::runtime_error("Expected data/out/NN");
+    RunDirectory dir(argv[1]);
+    auto rgb=dir.input("film.rgb",pixels*9);
+    auto video=dir.input("film.nv12",off_t(frameBytes)*240);
     Bytes image(pixels*3),nv12(frameBytes);
     for(int frame:{0,168,239}){
-        video.seekg(std::streamoff(frame)*frameBytes);
-        readFrame(rgb,image);readFrame(video,nv12);test(image,nv12,frame);
+        if(fseeko(video.get(),off_t(frame)*frameBytes,SEEK_SET))throw std::runtime_error("Frame seek failed");
+        readFrame(rgb.get(),image);readFrame(video.get(),nv12);test(image,nv12,frame);
     }
     puts("PASS BT.709 limited NV12 vs independent reference at 0, 168, 239");
     return 0;

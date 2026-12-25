@@ -4,20 +4,19 @@ set -euo pipefail -C
 unset CDPATH
 export LC_ALL=C
 cd -P "$(dirname "$0")/.."
-[[ $# == 1 && $1 =~ ^out/[0-9][0-9]$ && $1 != out/00 &&
-   -d $1 && ! -L out && ! -L $1 && -x build/sequence ]] ||
-    { echo 'Expected a prepared out/NN directory (01 through 99) and build/sequence.' >&2; exit 2; }
+source scripts/run-paths.sh
+[[ $# == 1 ]] || stop 'Expected data/out/NN.'
+check_run "$1" existing
+[[ ! -L build && ! -L build/sequence && -x build/sequence ]] || stop 'Missing or linked build/sequence.'
+require_files "$1"/{film.nv12,audio.m4a,render.sha256}
+require_free "$1"/{sequence.nv12,sequence.csv,encode.log,encode.time,encode.exit,nesting-dolls.mp4,checks}
+# Only the current, repository-relative receipt authorizes an export.
+/usr/bin/perl scripts/receipt.pl render "${1##*/}"
 root=$PWD
 cd -P "$1"
 movie=nesting-dolls.mp4
 pcm=a0edc1e8c1927dc4adede2475d6ff1edf3a910ad20e2162fea840b106eea957c
 
-for input in film.nv12 audio.m4a; do
-    [[ -f $input && ! -L $input ]] || { echo "Missing or linked $input" >&2; exit 2; }
-done
-for output in sequence.nv12 sequence.csv encode.log encode.time encode.exit "$movie" checks; do
-    [[ ! -e $output && ! -L $output ]] || { echo "Occupied $output" >&2; exit 2; }
-done
 actual=$(ffmpeg -nostdin -hide_banner -v error -xerror -i audio.m4a \
     -map 0:a:0 -c:a pcm_s16le -f s16le - | shasum -a 256 | awk '{print $1}')
 [[ $actual == "$pcm" ]] || { echo 'Unexpected 20-second soundtrack.' >&2; exit 1; }

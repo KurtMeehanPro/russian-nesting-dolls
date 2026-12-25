@@ -4,16 +4,14 @@ set -euo pipefail -C
 unset CDPATH
 export LC_ALL=C
 cd -P "$(dirname "$0")/.."
-if [[ $# != 1 || $1 == out/00 || ! $1 =~ ^(out/[0-9][0-9]|build/audio-test(\.[[:alnum:]]{8})?)$ ]]; then
-    echo 'Expected an existing out/NN directory or a host audio-test directory.' >&2
-    exit 2
-fi
+source scripts/run-paths.sh
+[[ $# == 1 ]] || stop 'Expected data/out/NN.'
 dir=$1
+check_run "$dir" existing
 target="$dir/audio.m4a"
-[[ -d $dir && ! -L $dir && ! -L ${dir%/*} && ! -e $target && ! -L $target ]] || {
-    echo 'Missing or linked run directory, or audio already present.' >&2
-    exit 2
-}
+require_free "$target"
+[[ ! -L assets ]] || stop 'Linked asset directory.'
+require_files assets/taps.flac assets/frames.csv scripts/contacts.pl
 
 ff=(ffmpeg -nostdin -v error -n -xerror)
 "${ff[@]}" -i assets/taps.flac -map 0:a:0 -c:a pcm_s16le -f s16le - |
